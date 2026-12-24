@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    background-color: #0b1326;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Range slider styling for volume & controls */
+input[type="range"].medley-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.22);
+  height: 4px;
+  border-radius: 9999px;
+  outline: none;
+}
+
+input[type="range"].medley-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #f5b942;
+  border: 2px solid #0f172a;
+  cursor: pointer;
+}
+
+input[type="range"].medley-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #f5b942;
+  border: 2px solid #0f172a;
+  cursor: pointer;
+}
+
+/* Clean print stylesheet: only the greeting card prints full-bleed */
+@media print {
+  @page {
+    size: portrait;
+    margin: 0.25in;
+  }
+
+  html,
+  body,
+  #root {
+    height: auto !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-card-container {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .print-card-sheet {
+    max-width: 100% !important;
+    max-height: 95vh !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    break-inside: avoid !important;
+  }
+
+  .print-card-page-break {
+    break-before: page !important;
+    page-break-before: always !important;
+  }
+}

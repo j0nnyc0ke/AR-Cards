@@ -1,0 +1,6 @@
+{
+  "name": "Merry 50th — London to New York AR Card",
+  "description": "An interactive Pixar-style 3D AR greeting card with a custom scannable QR code, flying bunny biplane from London to New York, and a festive Christmas & Birthday musical medley.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
