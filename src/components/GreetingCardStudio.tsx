@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   Copy,
   Download,
@@ -19,6 +20,7 @@ import {
   downloadCompositeCardPdf,
   downloadCompositeCardPng,
   generateQrDataUrl,
+  getQrHostWarning,
 } from '../lib/cardQr';
 
 interface GreetingCardStudioProps {
@@ -87,13 +89,13 @@ function SeedPaperBackPreview() {
           watch me grow
         </h2>
 
-        <div aria-hidden="true" className="my-[5%] h-[1.5px] w-[42%] bg-[#262626]" />
+        <div aria-hidden="true" className="my-[4.5%] h-[1.5px] w-[42%] bg-[#262626]" />
 
-        <p className="text-[clamp(0.36rem,0.62vw,0.58rem)] font-semibold tracking-[0.06em] text-[#1f1f1f]">
+        <p className="text-[clamp(0.22rem,0.34vw,0.32rem)] font-semibold tracking-[0.06em] text-[#1f1f1f]">
           THIS CARD IS PRINTED ON PLANTABLE SEED PAPER
         </p>
 
-        <ol className="mt-[4%] space-y-[2.2%] text-[clamp(0.42rem,0.78vw,0.72rem)] leading-snug text-[#292929]">
+        <ol className="mt-[2.2%] space-y-[1%] text-[clamp(0.26rem,0.42vw,0.39rem)] leading-snug text-[#292929]">
           <li>1. Soak the paper in water until thoroughly moist.</li>
           <li>2. Cover lightly with ¼ inch of soil in a sunny spot.</li>
           <li>3. Keep damp daily and watch your flowers bloom.</li>
@@ -101,7 +103,7 @@ function SeedPaperBackPreview() {
       </div>
 
       <p className="text-[clamp(0.35rem,0.58vw,0.56rem)] font-semibold tracking-[0.06em] text-[#404040]">
-        MERRY 50th · LONDON TO NEW YORK
+        MERRY BIRTHDAY · LONDON TO NEW YORK
       </p>
     </div>
   );
@@ -185,6 +187,15 @@ export function GreetingCardStudio({
   };
 
   const activePreset = QR_PRESETS[qrPreset];
+  const hostWarning = getQrHostWarning(arUrl);
+
+  const focusHostedUrlInput = () => {
+    const el = document.getElementById('custom-host-url') as HTMLInputElement | null;
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.focus();
+    }
+  };
 
   const frontContent = (
     <div
@@ -194,7 +205,7 @@ export function GreetingCardStudio({
       {!artError ? (
         <img
           src={CARD_ARTWORK_PATH}
-          alt="Merry 50th London to New York Greeting Card Front Artwork"
+          alt="Merry Birthday London to New York Greeting Card Front Artwork"
           referrerPolicy="no-referrer"
           onLoad={() => setArtLoaded(true)}
           onError={() => setArtError(true)}
@@ -203,7 +214,7 @@ export function GreetingCardStudio({
       ) : (
         <div className="flex h-full w-full items-center justify-center bg-slate-100 p-8 text-center text-slate-700">
           <div>
-            <p className="font-display text-2xl font-bold">Merry 50th</p>
+            <p className="font-display text-2xl font-bold">Merry Birthday</p>
             <p className="mt-1 text-sm">London to New York Greeting Card</p>
           </div>
         </div>
@@ -213,7 +224,7 @@ export function GreetingCardStudio({
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[3.52%] bg-white" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[3.52%] bg-white" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-[4.69%] bg-white" />
-      <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-[4.69%] bg-white" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-[4.82%] bg-white" />
 
       {/* Tiny charming caption in the bottom-left white space */}
       <span
@@ -300,7 +311,7 @@ export function GreetingCardStudio({
         </div>
       </div>
 
-      {/* RIGHT A5 HALF: Front page ("Merry 50th", "colour me in 🙂", QR code) */}
+      {/* RIGHT A5 HALF: Front page ("Merry Birthday", "colour me in 🙂", QR code) */}
       <div className="relative flex h-full w-full items-center justify-center px-[2.7%] py-[5.4%]">
         <span className="no-print pointer-events-none absolute right-3 top-2 z-20 text-[10px] font-medium tracking-wide text-slate-400">
           Front (A5 Right)
@@ -406,6 +417,37 @@ export function GreetingCardStudio({
             <p className="text-xs text-slate-400">{activePreset.description}</p>
           </div>
 
+          {/* Private Preview / Google Login Warning */}
+          {hostWarning && (
+            <div
+              role="alert"
+              className={`flex flex-col gap-2 rounded-lg border px-3.5 py-3 text-xs leading-relaxed ${
+                hostWarning.severity === 'error'
+                  ? 'border-amber-400/50 bg-amber-500/15 text-amber-100'
+                  : 'border-sky-400/35 bg-sky-500/10 text-sky-100'
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle
+                  className={`mt-0.5 h-4 w-4 shrink-0 ${
+                    hostWarning.severity === 'error' ? 'text-amber-300' : 'text-sky-300'
+                  }`}
+                />
+                <div className="space-y-1">
+                  <p className="font-semibold text-white">{hostWarning.title}</p>
+                  <p className="text-[11px] leading-relaxed opacity-90">{hostWarning.message}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={focusHostedUrlInput}
+                className="self-start cursor-pointer pl-6 text-[11px] font-semibold text-amber-300 underline underline-offset-2 transition-colors hover:text-amber-200"
+              >
+                Paste a public Hosted URL →
+              </button>
+            </div>
+          )}
+
           {/* Downloads & Print */}
           <div className="flex flex-col gap-3 border-t border-white/10 pt-5">
             <button
@@ -474,7 +516,7 @@ export function GreetingCardStudio({
                 htmlFor="custom-host-url"
                 className="block text-xs font-medium text-slate-300"
               >
-                Hosted URL (optional — paste your live public link)
+                Hosted URL (paste your public link — avoids Google login)
               </label>
               <input
                 id="custom-host-url"
@@ -482,7 +524,11 @@ export function GreetingCardStudio({
                 value={customHostUrl}
                 onChange={(e) => onCustomHostUrlChange(e.target.value)}
                 placeholder="https://your-name.github.io/merry-50th/"
-                className="w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                className={`w-full rounded-lg border bg-black/30 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none ${
+                  hostWarning?.severity === 'error'
+                    ? 'border-amber-400/60 focus:border-amber-300'
+                    : 'border-white/15 focus:border-amber-400'
+                }`}
               />
             </div>
 

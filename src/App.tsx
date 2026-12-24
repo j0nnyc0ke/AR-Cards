@@ -130,7 +130,7 @@ export default function App() {
           }}
           className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
         >
-          Merry 50th
+          Merry Birthday
         </a>
 
         <nav className="flex items-center gap-6 text-sm font-medium">

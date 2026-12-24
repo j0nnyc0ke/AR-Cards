@@ -251,19 +251,19 @@ export function createRibbonBannerTexture(
     ctx.fillStyle = '#fff4d4';
     ctx.fillText(text, w / 2, h / 2);
   } else {
-    // Warm cream & gold Pixar marquee lettering "MERRY 50th"
-    ctx.font = '700 148px Fraunces, Georgia, serif';
+    // Warm cream & gold Pixar marquee lettering "MERRY BIRTHDAY"
+    ctx.font = '700 108px Fraunces, Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     // Soft outer drop shadow
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 22;
+    ctx.lineWidth = 20;
     ctx.strokeStyle = 'rgba(18, 22, 46, 0.65)';
-    ctx.strokeText(text, w / 2, h / 2 + 8);
+    ctx.strokeText(text, w / 2, h / 2 + 7);
 
     // Rich crimson/gold double stroke
-    ctx.lineWidth = 14;
+    ctx.lineWidth = 12;
     ctx.strokeStyle = '#991b2e';
     ctx.strokeText(text, w / 2, h / 2);
 

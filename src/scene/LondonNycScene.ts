@@ -154,6 +154,19 @@ export class LondonNycScene {
   private cameraTransitionActive = false;
   private arMode = false;
 
+  private trailCount = 108;
+  private trailCursor = 0;
+  private trailSpawnTimer = 0;
+  private trailPositions: Float32Array;
+  private trailColors: Float32Array;
+  private trailVelocities: Float32Array;
+  private trailLives: Float32Array;
+  private trailMaxLives: Float32Array;
+  private trailGeo: THREE.BufferGeometry;
+  private trailPoints: THREE.Points;
+  private trailTailOffset = new THREE.Vector3(-2.15, 0.05, 0);
+  private trailWorldPos = new THREE.Vector3();
+
   private cheerTimer = 0; // > 0 triggers playful barrel-roll hop & excited wave!
   private blinkTimer = 2.6;
   private blinkState = 0;
@@ -285,7 +298,7 @@ export class LondonNycScene {
     this.scene.add(this.skyAndTitle.sparklePoints);
     this.scene.add(this.skyAndTitle.cloudFifty);
     this.scene.add(this.skyAndTitle.titleGroup);
-    this.skyAndTitle.flightDots.forEach((d) => this.scene.add(d));
+    this.scene.add(this.skyAndTitle.flightPathGroup);
     this.skyAndTitle.horizonClouds.forEach((c) => this.scene.add(c));
 
     // Shimmering Atlantic Ocean stretching beyond the horizon
@@ -386,6 +399,35 @@ export class LondonNycScene {
     );
     this.fireworkPoints.frustumCulled = false;
     this.scene.add(this.fireworkPoints);
+
+    // Live glowing stardust tail trail emitted behind the biplane
+    this.trailPositions = new Float32Array(this.trailCount * 3);
+    this.trailColors = new Float32Array(this.trailCount * 3);
+    this.trailVelocities = new Float32Array(this.trailCount * 3);
+    this.trailLives = new Float32Array(this.trailCount);
+    this.trailMaxLives = new Float32Array(this.trailCount);
+    for (let i = 0; i < this.trailCount; i++) {
+      this.trailPositions[i * 3 + 1] = -999;
+      this.trailLives[i] = 999;
+      this.trailMaxLives[i] = 1;
+    }
+    this.trailGeo = new THREE.BufferGeometry();
+    this.trailGeo.setAttribute('position', new THREE.BufferAttribute(this.trailPositions, 3));
+    this.trailGeo.setAttribute('color', new THREE.BufferAttribute(this.trailColors, 3));
+    this.trailPoints = new THREE.Points(
+      this.trailGeo,
+      new THREE.PointsMaterial({
+        size: 0.42,
+        map: glowTex,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    this.trailPoints.frustumCulled = false;
+    this.scene.add(this.trailPoints);
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -646,7 +688,7 @@ export class LondonNycScene {
     // Miniature London bus drives happily back & forth across Westminster Bridge
     this.landmarks.bus.position.x = -4.2 + Math.sin(t * 0.35) * 3.1;
 
-    // 6. Animate fluffy "50", stars inside, title sway, flight path dots & horizon clouds
+    // 6. Animate fluffy "50", stars inside, title sway, glowing dashed flight path & horizon clouds
     this.skyAndTitle.cloudFifty.position.y = 8.9 + Math.sin(t * 0.9) * 0.22;
     this.skyAndTitle.titleGroup.position.y = Math.sin(t * 0.75 + 0.5) * 0.15;
     this.skyAndTitle.starsInsideFifty.forEach((st, i) => {
@@ -654,14 +696,89 @@ export class LondonNycScene {
       const sc = 0.85 + Math.sin(t * 3.4 + i * 1.1) * 0.22;
       st.scale.setScalar(sc);
     });
-    this.skyAndTitle.flightDots.forEach((dot, i) => {
-      const wave = Math.sin(t * 4.5 - i * 0.5);
-      const s = 0.75 + Math.max(0, wave) * 0.65;
-      dot.scale.setScalar(s);
+
+    // Traveling golden comet pulse sweeping continuously from London (0) -> New York (1)
+    const cometPhase = (t * 0.34) % 1.25 - 0.125;
+    const cheerBoost = this.cheerTimer > 0 ? 1.55 : 1.0;
+
+    this.skyAndTitle.flightDashes.forEach((dash, i) => {
+      const dist = Math.abs(dash.t - cometPhase);
+      const comet = Math.max(0, 1 - dist / 0.16);
+      const shimmer = 0.5 + 0.5 * Math.sin(t * 4.2 - i * 0.55);
+      const glow = comet * 1.35 + shimmer * 0.35;
+
+      const scaleThickness = (0.9 + comet * 0.45 + shimmer * 0.12) * (this.cheerTimer > 0 ? 1.12 : 1.0);
+      dash.mesh.scale.set(scaleThickness, 0.95 + comet * 0.22, scaleThickness);
+      dash.mat.emissiveIntensity = (1.15 + glow * 1.55) * cheerBoost;
+      dash.mat.opacity = 0.72 + Math.min(0.28, comet * 0.35 + shimmer * 0.12);
+
+      const haloScale = 1.0 + comet * 0.95 + shimmer * 0.22;
+      dash.halo.scale.set(haloScale, haloScale, 1);
+      dash.haloMat.opacity = Math.min(0.95, (0.34 + comet * 0.56 + shimmer * 0.12) * cheerBoost);
     });
+
+    this.skyAndTitle.flightStars.forEach((star) => {
+      const dist = Math.abs(star.t - cometPhase);
+      const cometHit = Math.max(0, 1 - dist / 0.18);
+      const twinkle = 0.5 + 0.5 * Math.sin(t * (star.isEndpoint ? 3.8 : 4.9) + star.phase);
+      const spark = 0.84 + twinkle * 0.32 + cometHit * 0.35;
+
+      star.group.scale.setScalar(star.baseScale * spark * (this.cheerTimer > 0 ? 1.15 : 1.0));
+      star.group.rotation.z =
+        (star.isEndpoint ? t * 0.35 : Math.sin(t * 1.3 + star.phase) * 0.22);
+      star.coreMat.emissiveIntensity = (star.isEndpoint ? 1.9 : 1.45) + twinkle * 1.15 + cometHit * 1.4;
+      star.haloMat.opacity = Math.min(
+        1.0,
+        (star.isEndpoint ? 0.58 : 0.4) + twinkle * 0.34 + cometHit * 0.38
+      );
+    });
+
     this.skyAndTitle.horizonClouds.forEach((cl, i) => {
       cl.position.y += Math.sin(t * 0.5 + i * 1.7) * 0.0025;
     });
+
+    // 6b. Live glowing stardust tail trail behind the biplane
+    this.trailSpawnTimer -= dt;
+    const spawnInterval = this.cheerTimer > 0 ? 0.018 : 0.032;
+    if (this.trailSpawnTimer <= 0) {
+      this.trailSpawnTimer = spawnInterval;
+      bp.root.updateMatrixWorld(false);
+      this.trailTailOffset.set(-2.05, (Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.28);
+      this.trailWorldPos.copy(this.trailTailOffset).applyMatrix4(bp.root.matrixWorld);
+
+      const idx = this.trailCursor;
+      const i3 = idx * 3;
+      this.trailPositions[i3] = this.trailWorldPos.x;
+      this.trailPositions[i3 + 1] = this.trailWorldPos.y;
+      this.trailPositions[i3 + 2] = this.trailWorldPos.z;
+      this.trailVelocities[i3] = -0.9 - Math.random() * 0.55;
+      this.trailVelocities[i3 + 1] = (Math.random() - 0.42) * 0.45;
+      this.trailVelocities[i3 + 2] = (Math.random() - 0.5) * 0.45;
+      this.trailLives[idx] = 0;
+      this.trailMaxLives[idx] = 0.9 + Math.random() * 0.65;
+      this.trailCursor = (this.trailCursor + 1) % this.trailCount;
+    }
+
+    for (let i = 0; i < this.trailCount; i++) {
+      const i3 = i * 3;
+      const life = this.trailLives[i] + dt;
+      this.trailLives[i] = life;
+      if (life >= this.trailMaxLives[i]) {
+        this.trailPositions[i3 + 1] = -999;
+        continue;
+      }
+      this.trailPositions[i3] += this.trailVelocities[i3] * dt;
+      this.trailPositions[i3 + 1] += this.trailVelocities[i3 + 1] * dt;
+      this.trailPositions[i3 + 2] += this.trailVelocities[i3 + 2] * dt;
+
+      const fade = 1 - life / this.trailMaxLives[i];
+      const warmSpark = i % 3 === 0 ? 1.0 : 0.88;
+      this.trailColors[i3] = fade * 1.0;
+      this.trailColors[i3 + 1] = fade * warmSpark;
+      this.trailColors[i3 + 2] = fade * (i % 4 === 0 ? 0.95 : 0.52);
+    }
+    this.trailGeo.attributes.position.needsUpdate = true;
+    this.trailGeo.attributes.color.needsUpdate = true;
 
     // 7. Falling sparkling snowflakes
     const sPos = this.snowPositions;
@@ -736,6 +853,8 @@ export class LondonNycScene {
           if (!m) return;
           m.dispose();
         });
+      } else if (obj instanceof THREE.Sprite) {
+        obj.material?.dispose();
       }
     });
     this.waterBumpTex.dispose();

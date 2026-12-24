@@ -1,12 +1,32 @@
 import * as THREE from 'three';
-import { createRibbonBannerTexture } from '../textures';
+import { createRibbonBannerTexture, createSoftGlowTexture } from '../textures';
+
+export interface FlightDashHandle {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshStandardMaterial;
+  halo: THREE.Sprite;
+  haloMat: THREE.SpriteMaterial;
+  t: number;
+}
+
+export interface FlightStarHandle {
+  group: THREE.Group;
+  coreMat: THREE.MeshStandardMaterial;
+  haloMat: THREE.SpriteMaterial;
+  baseScale: number;
+  phase: number;
+  t: number;
+  isEndpoint: boolean;
+}
 
 export interface SkyAndTitleHandles {
   skyMaterial: THREE.ShaderMaterial;
   cloudFifty: THREE.Group;
   titleGroup: THREE.Group;
   starsInsideFifty: THREE.Mesh[];
-  flightDots: THREE.Mesh[];
+  flightPathGroup: THREE.Group;
+  flightDashes: FlightDashHandle[];
+  flightStars: FlightStarHandle[];
   horizonClouds: THREE.Group[];
   sparklePoints: THREE.Points;
 }
@@ -185,7 +205,7 @@ export function buildSkyAndTitle(anisotropy: number): SkyAndTitleHandles {
 
   // Arched "MERRY 50th" & "LONDON TO NEW YORK" ribbon floating above
   const titleGroup = new THREE.Group();
-  const titleTex = createRibbonBannerTexture(anisotropy, 'MERRY 50th', 'title');
+  const titleTex = createRibbonBannerTexture(anisotropy, 'MERRY BIRTHDAY', 'title');
   const titlePlane = new THREE.Mesh(
     new THREE.PlaneGeometry(13.5, 3.38),
     new THREE.MeshBasicMaterial({
@@ -215,28 +235,115 @@ export function buildSkyAndTitle(anisotropy: number): SkyAndTitleHandles {
   ribbonMesh.position.set(0, 12.1, -20.5);
   titleGroup.add(ribbonMesh);
 
-  // Dotted golden transatlantic flight arc (Big Ben -> Statue of Liberty)
-  const arcCurve = new THREE.QuadraticBezierCurve3(
-    new THREE.Vector3(-8.4, 3.2, -1.0),
-    new THREE.Vector3(-0.2, 6.2, -0.6),
-    new THREE.Vector3(6.8, 3.6, -0.5)
-  );
-  const flightDots: THREE.Mesh[] = [];
-  const dotGeo = new THREE.SphereGeometry(0.11, 10, 10);
-  const dotCount = 24;
-  for (let i = 0; i < dotCount; i++) {
-    const t = i / (dotCount - 1);
+  // Glowing dashed transatlantic flight path (London Big Ben -> New York Statue of Liberty)
+  const arcCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-8.2, 6.2, -1.0),
+    new THREE.Vector3(-4.6, 6.9, 0.25),
+    new THREE.Vector3(-0.3, 6.1, 0.75),
+    new THREE.Vector3(3.9, 6.85, 0.25),
+    new THREE.Vector3(8.1, 7.25, -0.1),
+  ]);
+
+  const flightPathGroup = new THREE.Group();
+  const dashGlowTex = createSoftGlowTexture();
+  const upAxis = new THREE.Vector3(0, 1, 0);
+
+  // Soft golden ribbon dashes with additive glow halos
+  const flightDashes: FlightDashHandle[] = [];
+  const dashGeo = new THREE.CapsuleGeometry(0.075, 0.44, 6, 10);
+  const dashCount = 19;
+  for (let i = 0; i < dashCount; i++) {
+    const t = 0.03 + (i / (dashCount - 1)) * 0.94;
     const p = arcCurve.getPoint(t);
+    const tangent = arcCurve.getTangent(t).normalize();
+
     const mat = new THREE.MeshStandardMaterial({
-      color: 0xffde7d,
+      color: 0xffebb0,
       emissive: 0xffb833,
-      emissiveIntensity: 1.5,
-      roughness: 0.2,
+      emissiveIntensity: 1.55,
+      roughness: 0.18,
+      metalness: 0.25,
+      transparent: true,
+      opacity: 0.95,
     });
-    const dot = new THREE.Mesh(dotGeo, mat);
-    dot.position.copy(p);
-    flightDots.push(dot);
+    const mesh = new THREE.Mesh(dashGeo, mat);
+    mesh.position.copy(p);
+    mesh.quaternion.setFromUnitVectors(upAxis, tangent);
+    flightPathGroup.add(mesh);
+
+    const haloMat = new THREE.SpriteMaterial({
+      map: dashGlowTex,
+      color: 0xffcb5c,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const halo = new THREE.Sprite(haloMat);
+    halo.position.copy(p);
+    halo.scale.set(1.15, 1.15, 1);
+    flightPathGroup.add(halo);
+
+    flightDashes.push({ mesh, mat, halo, haloMat, t });
   }
+
+  // Twinkling 3D star markers along the route (radiant 8-point stars at London & NYC)
+  const waypointStarGeo = createStarShape(0.28, 0.095, 4);
+  const endpointStarGeo = createStarShape(0.42, 0.14, 8);
+  const starStops: Array<{ t: number; scale: number; isEndpoint: boolean; color: number; emissive: number }> = [
+    { t: 0.0, scale: 1.12, isEndpoint: true, color: 0xfff3c4, emissive: 0xffc13b },
+    { t: 0.17, scale: 0.88, isEndpoint: false, color: 0xfff7dc, emissive: 0xffd166 },
+    { t: 0.34, scale: 0.96, isEndpoint: false, color: 0xffeaa8, emissive: 0xffb833 },
+    { t: 0.5, scale: 1.06, isEndpoint: false, color: 0xffffff, emissive: 0xffd86b },
+    { t: 0.67, scale: 0.94, isEndpoint: false, color: 0xffeaa8, emissive: 0xffb833 },
+    { t: 0.84, scale: 0.88, isEndpoint: false, color: 0xfff7dc, emissive: 0xffd166 },
+    { t: 1.0, scale: 1.18, isEndpoint: true, color: 0xfff3c4, emissive: 0xffb326 },
+  ];
+
+  const flightStars: FlightStarHandle[] = [];
+  starStops.forEach((stop, i) => {
+    const pos = arcCurve.getPoint(stop.t);
+    const group = new THREE.Group();
+    group.position.copy(pos);
+
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: stop.color,
+      emissive: stop.emissive,
+      emissiveIntensity: stop.isEndpoint ? 2.15 : 1.75,
+      roughness: 0.16,
+      metalness: 0.72,
+    });
+    const starMesh = new THREE.Mesh(
+      stop.isEndpoint ? endpointStarGeo : waypointStarGeo,
+      coreMat
+    );
+    group.add(starMesh);
+
+    const haloMat = new THREE.SpriteMaterial({
+      map: dashGlowTex,
+      color: stop.isEndpoint ? 0xffd66b : 0xffe599,
+      transparent: true,
+      opacity: stop.isEndpoint ? 0.82 : 0.65,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const halo = new THREE.Sprite(haloMat);
+    const haloSize = stop.isEndpoint ? 2.05 : 1.4;
+    halo.scale.set(haloSize, haloSize, 1);
+    group.add(halo);
+
+    group.scale.setScalar(stop.scale);
+    flightPathGroup.add(group);
+    flightStars.push({
+      group,
+      coreMat,
+      haloMat,
+      baseScale: stop.scale,
+      phase: i * 1.15,
+      t: stop.t,
+      isEndpoint: stop.isEndpoint,
+    });
+  });
 
   // Stylized floating Pixar clouds around flanks
   const flankCloudMat = new THREE.MeshPhysicalMaterial({
@@ -302,7 +409,9 @@ export function buildSkyAndTitle(anisotropy: number): SkyAndTitleHandles {
     cloudFifty,
     titleGroup,
     starsInsideFifty,
-    flightDots,
+    flightPathGroup,
+    flightDashes,
+    flightStars,
     horizonClouds,
     sparklePoints,
   };

@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import { jsPDF } from 'jspdf';
 
-export const CARD_ARTWORK_PATH = `${import.meta.env.BASE_URL}assets/aistudio/image_b9f0d4c0.jpeg`;
+export const CARD_ARTWORK_PATH = `${import.meta.env.BASE_URL}assets/aistudio/merry_birthday_card.jpg`;
 
 export type QrSizePreset = 'large' | 'xlarge' | 'stamp';
 
@@ -92,6 +92,67 @@ export function buildCardArUrl(cardCode: string, customBaseUrl?: string): string
   url.searchParams.set('p', '1');
   url.searchParams.set('c', cardCode);
   return url.toString();
+}
+
+export interface QrHostWarning {
+  severity: 'error' | 'info';
+  title: string;
+  message: string;
+}
+
+export function isPrivatePreviewUrl(targetUrl: string): boolean {
+  try {
+    const parsed = new URL(targetUrl);
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host.startsWith('ais-dev-') ||
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host.endsWith('.local')
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function getQrHostWarning(targetUrl: string): QrHostWarning | null {
+  try {
+    const parsed = new URL(targetUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (host.startsWith('ais-dev-')) {
+      return {
+        severity: 'error',
+        title: 'This QR link asks scanners to log into Google',
+        message:
+          'Your card app has no login, but this preview address is private. Click Publish (below in chat) or deploy to GitHub Pages, then paste the public HTTPS link into Hosted URL before printing.',
+      };
+    }
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host.endsWith('.local')
+    ) {
+      return {
+        severity: 'error',
+        title: 'This QR link only works on your computer',
+        message:
+          'Paste your published public HTTPS URL (from Publish or GitHub Pages) into Hosted URL below so phones can open the 3D card.',
+      };
+    }
+    if (host.startsWith('ais-pre-')) {
+      return {
+        severity: 'info',
+        title: 'Verify public access before printing',
+        message:
+          'Test this QR code on a phone in a private/incognito tab. If it asks to sign in, publish the app publicly or paste your GitHub Pages URL into Hosted URL.',
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -248,12 +309,12 @@ export async function renderFrontCardCanvas(
   });
   ctx.drawImage(img, 0, 0, W, H);
 
-  // Cleanly mask out the original outer black ink border (measured at 32-33, 734-735, 990-991)
+  // Cleanly mask out the original outer black ink border (top 32-33, bottom 990-991, left 30-31, right 735-737)
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, 36 * scale);
   ctx.fillRect(0, 988 * scale, W, (1024 - 988) * scale);
   ctx.fillRect(0, 0, 36 * scale, H);
-  ctx.fillRect(732 * scale, 0, (768 - 732) * scale, H);
+  ctx.fillRect(731 * scale, 0, (768 - 731) * scale, H);
 
   const preset = QR_PRESETS[qrPreset];
 
@@ -431,21 +492,21 @@ export function renderBackCardCanvas(
   ctx.lineTo(W * 0.68, H * 0.65);
   ctx.stroke();
 
-  // Concise seed-paper planting steps
-  ctx.font = `600 ${15 * scale}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  // Concise seed-paper planting steps (half size, delicate and airy)
+  ctx.font = `600 ${7.5 * scale}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.fillStyle = '#1f1f1f';
-  ctx.fillText('THIS CARD IS PRINTED ON PLANTABLE SEED PAPER', W / 2, H * 0.695);
+  ctx.fillText('THIS CARD IS PRINTED ON PLANTABLE SEED PAPER', W / 2, H * 0.69);
 
-  ctx.font = `400 ${20 * scale}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.font = `400 ${10 * scale}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.fillStyle = '#292929';
-  ctx.fillText('1.  Soak the paper in water until thoroughly moist.', W / 2, H * 0.75);
-  ctx.fillText('2.  Cover lightly with ¼ inch of soil in a sunny spot.', W / 2, H * 0.79);
-  ctx.fillText('3.  Keep damp daily and watch your flowers bloom.', W / 2, H * 0.83);
+  ctx.fillText('1.  Soak the paper in water until thoroughly moist.', W / 2, H * 0.72);
+  ctx.fillText('2.  Cover lightly with ¼ inch of soil in a sunny spot.', W / 2, H * 0.742);
+  ctx.fillText('3.  Keep damp daily and watch your flowers bloom.', W / 2, H * 0.764);
 
   // Quiet bottom signature tying front & back together
   ctx.font = `600 ${15 * scale}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.fillStyle = '#404040';
-  ctx.fillText('MERRY 50th  ·  LONDON TO NEW YORK', W / 2, H * 0.925);
+  ctx.fillText('MERRY BIRTHDAY  ·  LONDON TO NEW YORK', W / 2, H * 0.925);
 
   return canvas;
 }
@@ -472,7 +533,7 @@ export async function downloadCompositeCardPng(
   qrPreset: QrSizePreset = 'large'
 ): Promise<void> {
   const canvas = await renderFrontCardCanvas(targetUrl, addGoldFrame, qrPreset, 2);
-  await triggerCanvasPngDownload(canvas, `Merry-50th-Front-${cardCode}.png`);
+  await triggerCanvasPngDownload(canvas, `Merry-Birthday-Front-${cardCode}.png`);
 }
 
 export async function downloadBackCardPng(
@@ -480,13 +541,13 @@ export async function downloadBackCardPng(
   addGoldFrame = false
 ): Promise<void> {
   const canvas = renderBackCardCanvas(addGoldFrame, 2);
-  await triggerCanvasPngDownload(canvas, `Merry-50th-Back-${cardCode}.png`);
+  await triggerCanvasPngDownload(canvas, `Merry-Birthday-Back-${cardCode}.png`);
 }
 
 /**
  * Renders a full A4 Landscape (297 x 210 mm @ 300 DPI = 3508 x 2480 px) greeting-card spread:
  *   Left A5 half  -> Back page ("Plant me and watch me grow")
- *   Right A5 half -> Front page ("Merry 50th", "colour me in 🙂", QR code)
+ *   Right A5 half -> Front page ("Merry Birthday", "colour me in 🙂", QR code)
  */
 async function renderA4SpreadCanvas(
   targetUrl: string,
@@ -539,7 +600,7 @@ export async function downloadA4SpreadPng(
   qrPreset: QrSizePreset = 'large'
 ): Promise<void> {
   const canvas = await renderA4SpreadCanvas(targetUrl, qrPreset);
-  await triggerCanvasPngDownload(canvas, `Merry-50th-A4-Spread-${cardCode}.png`);
+  await triggerCanvasPngDownload(canvas, `Merry-Birthday-A4-Spread-${cardCode}.png`);
 }
 
 /**
@@ -573,7 +634,7 @@ export async function downloadCompositeCardPdf(
   });
 
   doc.setProperties({
-    title: `Merry 50th — A4 Spread for A5 Card (${cardCode})`,
+    title: `Merry Birthday — A4 Spread for A5 Card (${cardCode})`,
     subject: 'A4 Landscape Greeting Card Spread (Back Left, Front Right)',
   });
 
@@ -591,7 +652,7 @@ export async function downloadCompositeCardPdf(
   const backX = (halfW - drawW) / 2; // 4.0 mm
   doc.addImage(backImgData, 'PNG', backX, offsetY, drawW, drawH, undefined, 'FAST');
 
-  // RIGHT HALF (A5): Front page ("Merry 50th" + "colour me in 🙂")
+  // RIGHT HALF (A5): Front page ("Merry Birthday" + "colour me in 🙂")
   const frontX = halfW + (halfW - drawW) / 2; // 152.5 mm
   doc.addImage(frontImgData, 'PNG', frontX, offsetY, drawW, drawH, undefined, 'FAST');
 
@@ -616,5 +677,5 @@ export async function downloadCompositeCardPdf(
   doc.line(halfW, 0, halfW, 4.5);
   doc.line(halfW, pageH - 4.5, halfW, pageH);
 
-  doc.save(`Merry-50th-A4-Spread-${cardCode}.pdf`);
+  doc.save(`Merry-Birthday-A4-Spread-${cardCode}.pdf`);
 }
