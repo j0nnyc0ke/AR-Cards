@@ -28,7 +28,7 @@ export const QR_PRESETS: Record<
 > = {
   stamp: {
     label: 'Original Stamp',
-    printedInches: '0.56 in',
+    printedInches: '16 mm (0.62 in)',
     description: 'Fits inside the original blank square (best for smooth cardstock).',
     drawBackdrop: false,
     badge: { x: 613, y: 850, w: 94, h: 92 },
@@ -38,30 +38,30 @@ export const QR_PRESETS: Record<
   },
   large: {
     label: 'Seed Paper Large',
-    printedInches: '1.15 in',
+    printedInches: '32 mm (1.27 in)',
     description: 'Recommended for speckled seed paper with high (30%) error correction.',
     drawBackdrop: true,
-    badge: { x: 526, y: 768, w: 210, h: 232 },
-    qr: { x: 543, y: 785, size: 176 },
-    labelY: 979,
-    labelFontPx: 12.5,
+    badge: { x: 526, y: 760, w: 210, h: 240 },
+    qr: { x: 543, y: 777, size: 176 },
+    labelY: 974,
+    labelFontPx: 12,
   },
   xlarge: {
     label: 'Extra Large',
-    printedInches: '1.40 in',
+    printedInches: '40 mm (1.56 in)',
     description: 'Maximum scan reliability for thick, heavily seeded wildflower paper.',
     drawBackdrop: true,
-    badge: { x: 486, y: 724, w: 250, h: 276 },
-    qr: { x: 503, y: 742, size: 216 },
-    labelY: 980,
-    labelFontPx: 13.5,
+    badge: { x: 486, y: 716, w: 250, h: 284 },
+    qr: { x: 503, y: 734, size: 216 },
+    labelY: 974,
+    labelFontPx: 13,
   },
 };
 
 export function generateRandomCardCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = 'M50-';
-  for (let i = 0; i < 6; i++) {
+  let out = '';
+  for (let i = 0; i < 4; i++) {
     out += chars[Math.floor(Math.random() * chars.length)];
   }
   return out;
@@ -87,10 +87,10 @@ export function buildCardArUrl(cardCode: string, customBaseUrl?: string): string
         ? `${window.location.origin}${window.location.pathname}`
         : 'https://merry50th-card.app/';
   }
+  // Short query params keep QR matrix compact (fewer, chunkier dots for speckled seed paper!)
   const url = new URL(base);
-  url.searchParams.set('view', 'animate');
-  url.searchParams.set('play', '1');
-  url.searchParams.set('card', cardCode);
+  url.searchParams.set('p', '1');
+  url.searchParams.set('c', cardCode);
   return url.toString();
 }
 
@@ -114,6 +114,73 @@ export async function generateQrDataUrl(
       light: '#ffffff',
     },
   });
+}
+
+function drawQrMatrixOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  targetUrl: string,
+  x: number,
+  y: number,
+  size: number,
+  errorCorrectionLevel: 'M' | 'H'
+) {
+  const quiet = errorCorrectionLevel === 'H' ? 2 : 1;
+  const qr = QRCode.create(targetUrl, { errorCorrectionLevel });
+  const count = qr.modules.size;
+  const total = count + quiet * 2;
+  const cell = size / total;
+
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x, y, size, size);
+
+  ctx.fillStyle = '#000000';
+  for (let row = 0; row < count; row++) {
+    for (let col = 0; col < count; col++) {
+      if (qr.modules.get(row, col)) {
+        ctx.fillRect(
+          x + (col + quiet) * cell,
+          y + (row + quiet) * cell,
+          cell + 0.02 * cell,
+          cell + 0.02 * cell
+        );
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function drawQrMatrixInPdf(
+  doc: jsPDF,
+  targetUrl: string,
+  x: number,
+  y: number,
+  size: number,
+  errorCorrectionLevel: 'M' | 'H'
+) {
+  const quiet = errorCorrectionLevel === 'H' ? 2 : 1;
+  const qr = QRCode.create(targetUrl, { errorCorrectionLevel });
+  const count = qr.modules.size;
+  const total = count + quiet * 2;
+  const cell = size / total;
+
+  doc.setFillColor(255, 255, 255);
+  doc.rect(x, y, size, size, 'F');
+
+  doc.setFillColor(0, 0, 0);
+  for (let row = 0; row < count; row++) {
+    for (let col = 0; col < count; col++) {
+      if (qr.modules.get(row, col)) {
+        doc.rect(
+          x + (col + quiet) * cell,
+          y + (row + quiet) * cell,
+          cell * 1.01,
+          cell * 1.01,
+          'F'
+        );
+      }
+    }
+  }
 }
 
 function drawScallopedStampCard(
@@ -157,7 +224,7 @@ function drawScallopedStampCard(
 
 export async function renderFrontCardCanvas(
   targetUrl: string,
-  addGoldFrame: boolean,
+  _addGoldFrame: boolean,
   qrPreset: QrSizePreset = 'large',
   scale = 2
 ): Promise<HTMLCanvasElement> {
@@ -181,15 +248,12 @@ export async function renderFrontCardCanvas(
   });
   ctx.drawImage(img, 0, 0, W, H);
 
-  // Optional warm gold foil accent frame around outer border
-  if (addGoldFrame) {
-    ctx.strokeStyle = '#c8962e';
-    ctx.lineWidth = 5 * scale;
-    ctx.strokeRect(9 * scale, 9 * scale, W - 18 * scale, H - 18 * scale);
-    ctx.strokeStyle = '#e6c268';
-    ctx.lineWidth = 1.5 * scale;
-    ctx.strokeRect(14 * scale, 14 * scale, W - 28 * scale, H - 28 * scale);
-  }
+  // Cleanly mask out the original outer black ink border (measured at 32-33, 734-735, 990-991)
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, 36 * scale);
+  ctx.fillRect(0, 988 * scale, W, (1024 - 988) * scale);
+  ctx.fillRect(0, 0, 36 * scale, H);
+  ctx.fillRect(732 * scale, 0, (768 - 732) * scale, H);
 
   const preset = QR_PRESETS[qrPreset];
 
@@ -205,33 +269,14 @@ export async function renderFrontCardCanvas(
     );
   }
 
-  // Draw high-contrast QR code with High error correction ('H') for speckled seed paper
-  const qrDataUrl = await generateQrDataUrl(
+  // Draw razor-sharp QR code directly from module matrix (zero resampling blur)
+  drawQrMatrixOnCanvas(
+    ctx,
     targetUrl,
-    preset.qr.size * scale * 2,
-    qrPreset === 'stamp' ? 'M' : 'H'
-  );
-  const qrImg = new Image();
-  await new Promise<void>((resolve, reject) => {
-    qrImg.onload = () => resolve();
-    qrImg.onerror = () => reject(new Error('Could not render QR code'));
-    qrImg.src = qrDataUrl;
-  });
-
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(
-    preset.qr.x * scale - 2,
-    preset.qr.y * scale - 2,
-    preset.qr.size * scale + 4,
-    preset.qr.size * scale + 4
-  );
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(
-    qrImg,
     preset.qr.x * scale,
     preset.qr.y * scale,
     preset.qr.size * scale,
-    preset.qr.size * scale
+    qrPreset === 'stamp' ? 'M' : 'H'
   );
 
   if (preset.drawBackdrop) {
@@ -243,6 +288,13 @@ export async function renderFrontCardCanvas(
     ctx.fillText('SCAN TO WATCH', centerX, (preset.labelY - 8) * scale);
     ctx.fillText('IT ANIMATE!', centerX, (preset.labelY + 7) * scale);
   }
+
+  // Tiny charming caption at bottom-left: "colour me in 🙂"
+  ctx.fillStyle = '#333333';
+  ctx.font = `500 ${13 * scale}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('colour me in 🙂', 42 * scale, 1002 * scale);
 
   return canvas;
 }
@@ -347,7 +399,7 @@ function drawSproutBotanical(ctx: CanvasRenderingContext2D, cx: number, cy: numb
 }
 
 export function renderBackCardCanvas(
-  addGoldFrame: boolean,
+  _addGoldFrame = false,
   scale = 2
 ): HTMLCanvasElement {
   const W = CARD_SIZE.width * scale;
@@ -360,18 +412,7 @@ export function renderBackCardCanvas(
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle matching border (keeps ink light so it looks crisp on speckled seed paper)
-  ctx.strokeStyle = addGoldFrame ? '#c8962e' : '#1b1b1b';
-  ctx.lineWidth = (addGoldFrame ? 5 : 3) * scale;
-  ctx.strokeRect(26 * scale, 26 * scale, W - 52 * scale, H - 52 * scale);
-
-  if (addGoldFrame) {
-    ctx.strokeStyle = '#e6c268';
-    ctx.lineWidth = 1.6 * scale;
-    ctx.strokeRect(34 * scale, 34 * scale, W - 68 * scale, H - 68 * scale);
-  }
-
-  // Botanical wildflower sprout line illustration
+  // Botanical wildflower sprout line illustration (borderless clean layout)
   drawSproutBotanical(ctx, W / 2, H * 0.36, scale * 1.18);
 
   // Headline: "Plant me and watch me grow"
@@ -443,60 +484,137 @@ export async function downloadBackCardPng(
 }
 
 /**
- * Generates a 2-page print-ready 5 x 7 inch portrait PDF:
- *   Page 1: Front artwork with seed-paper-friendly enlarged QR code (+ clickable PDF link)
- *   Page 2: Back of card — "Plant me and watch me grow" with planting guide
+ * Renders a full A4 Landscape (297 x 210 mm @ 300 DPI = 3508 x 2480 px) greeting-card spread:
+ *   Left A5 half  -> Back page ("Plant me and watch me grow")
+ *   Right A5 half -> Front page ("Merry 50th", "colour me in 🙂", QR code)
+ */
+async function renderA4SpreadCanvas(
+  targetUrl: string,
+  qrPreset: QrSizePreset = 'large'
+): Promise<HTMLCanvasElement> {
+  const sheetW = 3508; // 297 mm @ 300 DPI
+  const sheetH = 2480; // 210 mm @ 300 DPI
+  const halfW = sheetW / 2;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = sheetW;
+  canvas.height = sheetH;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, sheetW, sheetH);
+
+  const frontCanvas = await renderFrontCardCanvas(targetUrl, false, qrPreset, 2);
+  const backCanvas = renderBackCardCanvas(false, 2);
+
+  // Printer-safe 4 mm side margin inside each A5 half (140.5 x 187.33 mm card area)
+  const mmToPx = sheetW / 297;
+  const drawW = 140.5 * mmToPx;
+  const drawH = drawW / (CARD_SIZE.width / CARD_SIZE.height);
+  const offsetY = (sheetH - drawH) / 2;
+
+  // LEFT A5 half: Back page
+  const backX = (halfW - drawW) / 2;
+  ctx.drawImage(backCanvas, backX, offsetY, drawW, drawH);
+
+  // RIGHT A5 half: Front page
+  const frontX = halfW + (halfW - drawW) / 2;
+  ctx.drawImage(frontCanvas, frontX, offsetY, drawW, drawH);
+
+  // Subtle tiny fold tick marks strictly at top & bottom edges (never crossing the card)
+  ctx.strokeStyle = '#c8c8c8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(halfW, 0);
+  ctx.lineTo(halfW, 4.5 * mmToPx);
+  ctx.moveTo(halfW, sheetH - 4.5 * mmToPx);
+  ctx.lineTo(halfW, sheetH);
+  ctx.stroke();
+
+  return canvas;
+}
+
+export async function downloadA4SpreadPng(
+  targetUrl: string,
+  cardCode: string,
+  qrPreset: QrSizePreset = 'large'
+): Promise<void> {
+  const canvas = await renderA4SpreadCanvas(targetUrl, qrPreset);
+  await triggerCanvasPngDownload(canvas, `Merry-50th-A4-Spread-${cardCode}.png`);
+}
+
+/**
+ * Generates a single-page A4 Landscape (297 x 210 mm) print-ready spread PDF:
+ *   Left A5 half  (0..148.5 mm)   -> Back ("Plant me and watch me grow")
+ *   Right A5 half (148.5..297 mm) -> Front ("Merry 50th", "colour me in 🙂", vector QR code)
+ * Fold down the center tick marks to make a crisp A5 folded greeting card.
  */
 export async function downloadCompositeCardPdf(
   targetUrl: string,
   cardCode: string,
-  addGoldFrame = false,
+  _addGoldFrame = false,
   qrPreset: QrSizePreset = 'large'
 ): Promise<void> {
   const scale = 2;
-  const frontCanvas = await renderFrontCardCanvas(targetUrl, addGoldFrame, qrPreset, scale);
+  const frontCanvas = await renderFrontCardCanvas(targetUrl, false, qrPreset, scale);
   const frontImgData = frontCanvas.toDataURL('image/png', 1.0);
 
-  const backCanvas = renderBackCardCanvas(addGoldFrame, scale);
+  const backCanvas = renderBackCardCanvas(false, scale);
   const backImgData = backCanvas.toDataURL('image/png', 1.0);
 
-  const pageW = 5; // inches (standard 5x7 greeting card)
-  const pageH = 7; // inches
+  const pageW = 297; // A4 landscape width (mm)
+  const pageH = 210; // A4 landscape height (mm)
+  const halfW = pageW / 2; // 148.5 mm (A5 width)
+
   const doc = new jsPDF({
-    orientation: 'portrait',
-    unit: 'in',
-    format: [pageW, pageH],
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
     compress: true,
   });
 
   doc.setProperties({
-    title: `Merry 50th — London to New York Seed-Paper AR Card (${cardCode})`,
-    subject: '2-Page Printable AR Greeting Card (Front + Plantable Back)',
+    title: `Merry 50th — A4 Spread for A5 Card (${cardCode})`,
+    subject: 'A4 Landscape Greeting Card Spread (Back Left, Front Right)',
   });
 
-  const artAspect = CARD_SIZE.width / CARD_SIZE.height; // 0.75
-  const drawW = pageW;
-  const drawH = drawW / artAspect; // 6.6667 in
-  const offsetX = 0;
-  const offsetY = (pageH - drawH) / 2;
-
-  // Page 1: Front
+  // Pure white A4 sheet
   doc.setFillColor(255, 255, 255);
   doc.rect(0, 0, pageW, pageH, 'F');
-  doc.addImage(frontImgData, 'PNG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
 
-  // Clickable digital link directly over the QR code
+  // Printer-safe 4 mm side margin inside each A5 panel (preserves exact 3:4 aspect ratio)
+  const artAspect = CARD_SIZE.width / CARD_SIZE.height; // 0.75
+  const drawW = 140.5; // mm
+  const drawH = drawW / artAspect; // 187.33 mm
+  const offsetY = (pageH - drawH) / 2; // 11.33 mm
+
+  // LEFT HALF (A5): Back page ("Plant me and watch me grow")
+  const backX = (halfW - drawW) / 2; // 4.0 mm
+  doc.addImage(backImgData, 'PNG', backX, offsetY, drawW, drawH, undefined, 'FAST');
+
+  // RIGHT HALF (A5): Front page ("Merry 50th" + "colour me in 🙂")
+  const frontX = halfW + (halfW - drawW) / 2; // 152.5 mm
+  doc.addImage(frontImgData, 'PNG', frontX, offsetY, drawW, drawH, undefined, 'FAST');
+
+  // TRUE infinite-DPI vector QR code on the Right A5 Front page (+ clickable PDF link)
   const preset = QR_PRESETS[qrPreset];
-  const qrX = offsetX + (preset.qr.x / CARD_SIZE.width) * drawW;
+  const qrX = frontX + (preset.qr.x / CARD_SIZE.width) * drawW;
   const qrY = offsetY + (preset.qr.y / CARD_SIZE.height) * drawH;
   const qrSize = (preset.qr.size / CARD_SIZE.width) * drawW;
+  drawQrMatrixInPdf(
+    doc,
+    targetUrl,
+    qrX,
+    qrY,
+    qrSize,
+    qrPreset === 'stamp' ? 'M' : 'H'
+  );
   doc.link(qrX, qrY, qrSize, qrSize, { url: targetUrl });
 
-  // Page 2: Back ("Plant me and watch me grow")
-  doc.addPage([pageW, pageH], 'portrait');
-  doc.setFillColor(255, 255, 255);
-  doc.rect(0, 0, pageW, pageH, 'F');
-  doc.addImage(backImgData, 'PNG', offsetX, offsetY, drawW, drawH, undefined, 'FAST');
+  // Ultra-faint center fold tick marks ONLY in the top & bottom 4.5 mm margins
+  doc.setDrawColor(195, 195, 195);
+  doc.setLineWidth(0.2);
+  doc.line(halfW, 0, halfW, 4.5);
+  doc.line(halfW, pageH - 4.5, halfW, pageH);
 
-  doc.save(`Merry-50th-Seed-Paper-Card-${cardCode}.pdf`);
+  doc.save(`Merry-50th-A4-Spread-${cardCode}.pdf`);
 }

@@ -13,12 +13,12 @@ export default function App() {
     }
     const sp = new URLSearchParams(window.location.search);
     const viewParam = sp.get('view');
-    const playParam = sp.get('play') === '1';
-    const cardParam = sp.get('card');
+    const playParam = sp.get('p') === '1' || sp.get('play') === '1';
+    const cardParam = sp.get('c') ?? sp.get('card');
     return {
       tab: viewParam === 'card' ? 'card' : ('animate' as AppTab),
       playRequested: playParam,
-      code: cardParam && cardParam.length > 3 ? cardParam : generateRandomCardCode(),
+      code: cardParam && cardParam.length >= 3 ? cardParam : generateRandomCardCode(),
     };
   }, []);
 

@@ -51,47 +51,46 @@ input[type="range"].medley-slider::-moz-range-thumb {
   cursor: pointer;
 }
 
-/* Clean print stylesheet: only the greeting card prints full-bleed */
+/* Clean print stylesheet: prints single A4 landscape spread (Back LEFT, Front RIGHT) */
 @media print {
   @page {
-    size: portrait;
-    margin: 0.25in;
+    size: A4 landscape;
+    margin: 0;
   }
 
   html,
   body,
   #root {
-    height: auto !important;
+    width: 297mm !important;
+    height: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
+    overflow: hidden !important;
   }
 
   .no-print {
     display: none !important;
   }
 
-  .print-card-container {
-    display: block !important;
-    width: 100% !important;
-    height: auto !important;
-    padding: 0 !important;
+  .print-spread-wrapper {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 297mm !important;
+    height: 210mm !important;
     margin: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
+    padding: 0 !important;
   }
 
-  .print-card-sheet {
-    max-width: 100% !important;
-    max-height: 95vh !important;
-    margin: 0 auto !important;
+  .print-a4-spread {
+    width: 297mm !important;
+    height: 210mm !important;
+    max-width: none !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
-    break-inside: avoid !important;
-  }
-
-  .print-card-page-break {
-    break-before: page !important;
-    page-break-before: always !important;
+    margin: 0 !important;
   }
 }
